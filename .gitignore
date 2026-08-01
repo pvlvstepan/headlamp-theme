@@ -1,0 +1,12 @@
+# build output
+out/
+*.apk
+*.dex
+*.class
+
+# signing keys — never commit
+*.keystore
+*.jks
+
+# macOS
+.DS_Store
