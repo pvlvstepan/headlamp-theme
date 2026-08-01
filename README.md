@@ -12,8 +12,9 @@ illumination signal and mirrors it onto Android's `UiModeManager` night mode. No
 ## ⚠️ Compatibility — read this first
 
 This app reads a single `Settings.System` key — **`Headlamp`** (`1` = lights on/night,
-`0` = day). That key comes from the **autochips / xyauto MTK** firmware that ships the
-"Dudu" launcher. On those units it works out of the box.
+`0` = day). That key is exposed by the **autochips / xyauto MTK** head‑unit firmware
+(independent of which launcher you run). On units with that firmware it works out of the
+box. I found it on my unit — your mileage may vary.
 
 - **Other head units** may carry the illumination signal under a **different setting
   name** (or not expose it as a setting at all). There the app installs fine but does

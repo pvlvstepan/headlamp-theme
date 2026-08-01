@@ -24,10 +24,10 @@ import android.provider.Settings;
  * observers.
  *
  * <p><b>ROM compatibility:</b> {@link #KEY} is the {@code Settings.System} key that
- * carries the illumination (headlight) signal. On the autochips/xyauto MTK units
- * that ship the "Dudu" launcher this is {@code "Headlamp"} (1 = lights on/night,
- * 0 = day). Other head units may expose the signal under a different key — see the
- * README for how to find yours.
+ * carries the illumination (headlight) signal. On autochips/xyauto MTK head-unit
+ * firmware this is {@code "Headlamp"} (1 = lights on/night, 0 = day), independent of
+ * which launcher you run. Other head units may expose the signal under a different
+ * key — see the README for how to find yours.
  */
 public class HeadlampService extends Service {
 
