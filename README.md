@@ -11,14 +11,14 @@ illumination signal and mirrors it onto Android's `UiModeManager` night mode. No
 
 ## ⚠️ Compatibility — read this first
 
-This app reads a single `Settings.System` key — **`Headlamp`** (`1` = lights on/night,
-`0` = day). That key is exposed by the **autochips / xyauto MTK** head‑unit firmware
-(independent of which launcher you run). On units with that firmware it works out of the
-box. I found it on my unit — your mileage may vary.
+This app watches one `Settings.System` key and mirrors it onto Android's night mode.
+It defaults to **`Headlamp`** (`1` = lights on/night, `0` = day), the key exposed by
+the **autochips / xyauto MTK** head‑unit firmware — so on those units it works out of
+the box.
 
-- **Other head units** may carry the illumination signal under a **different setting
-  name** (or not expose it as a setting at all). There the app installs fine but does
-  nothing — see [Adapting to your ROM](#adapting-to-your-rom).
+- **Other head units** carry the illumination signal under a **different setting name**.
+  You no longer need to edit code for that: open the app and run **Calibrate headlight
+  setting**, which finds your unit's key automatically ([details](#adapting-to-your-rom)).
 - **Android version matters.** On Android 8/9 there's no system‑wide forced dark theme,
   so only apps built with AppCompat *DayNight* follow the switch. On Android 10+ the
   reach is much wider.
@@ -26,40 +26,52 @@ box. I found it on my unit — your mileage may vary.
 ## Install
 
 1. Sideload `HeadlampTheme.apk` (Play Protect / "unknown sources" prompt is expected).
-2. **Open it once.** It shows a quick toast and starts a background service. Opening it
-   also lets it auto‑start on future boots.
-3. That's it — toggle your headlights and watch a dark‑capable app (e.g. the stock
-   Settings) follow.
+2. **Open it.** The app starts a background service (and lets it auto‑start on future
+   boots) and shows a status screen with the current key, live value, and Android's
+   night‑mode state.
+3. On autochips/xyauto units it works immediately. On any other unit, tap **Calibrate
+   headlight setting** once (see below). Then toggle your headlights and watch a
+   dark‑capable app (e.g. the stock Settings) follow.
+
+Use **Test: force NIGHT / DAY** to confirm your ROM actually honours night‑mode control,
+and **Invert** if your unit uses lights‑on = day.
 
 The service runs in the foreground, so Android shows a **silent, minimal notification** —
 this is required for a reliable background watcher on Android 8+ and can't be removed.
 
 ## How it works
 
-A foreground `Service` registers a `ContentObserver` on the illumination setting **and**
-polls it every 3 s (some firmwares change the value without notifying observers). When it
-changes, it calls `UiModeManager.setNightMode(YES/NO)`. A `BOOT_COMPLETED` receiver
-restarts it after reboot. That's the whole app — see `src/com/headlamptheme/`.
+A foreground `Service` registers a `ContentObserver` on the configured illumination
+setting **and** polls it every 3 s (some firmwares change the value without notifying
+observers). When it changes, it calls `UiModeManager.setNightMode(YES/NO)`. A
+`BOOT_COMPLETED` receiver restarts it after reboot. The watched key, its lights‑on
+value, and the invert flag live in `SharedPreferences` (see `Config.java`) and are set
+by the in‑app UI — see `src/com/headlamptheme/`.
 
 ## Adapting to your ROM
 
-If nothing happens when you toggle the headlights, your unit likely uses a different key.
-Find it with a **before/after diff** over ADB:
+If nothing happens when you toggle the headlights, your unit uses a different key —
+let the app find it:
+
+1. Open the app → **Calibrate headlight setting**.
+2. Turn your headlights **OFF**, tap **Capture** (step 1).
+3. Turn them **ON**, tap **Detect** (step 2).
+
+The app snapshots the whole `Settings.System` table at each step, diffs them, and picks
+the key that flipped — auto‑selecting it, or letting you choose if more than one changed.
+It also records the lights‑on value, so `1↔2` (or any) polarity is handled; use the
+**Invert** checkbox if day/night end up swapped.
+
+<details>
+<summary>Manual method over ADB (optional)</summary>
 
 ```bash
-# 1. with headlights OFF:
-adb shell settings list system | sort > before.txt
-# 2. turn headlights ON, then:
+adb shell settings list system | sort > before.txt   # headlights OFF
+# turn headlights ON, then:
 adb shell settings list system | sort > after.txt
-# 3. see what changed:
-diff before.txt after.txt
+diff before.txt after.txt                             # look for a key that flips
 ```
-
-Look for a key that flips 0↔1 (or 1↔2) with the lights. Put its name in
-[`HeadlampService.java`](src/com/headlamptheme/HeadlampService.java) (`private static final String KEY = "…"`)
-and rebuild. If your value uses `1`/`2` instead of `0`/`1`, adjust the check in `apply()`.
-
-> PRs welcome to make the key runtime‑configurable / auto‑detected.
+</details>
 
 ## Building
 
@@ -82,6 +94,15 @@ want to publish updates users can install without uninstalling first.
 
 **No root, no `WRITE_SECURE_SETTINGS`, no internet.** It only reads one system setting and
 sets the UI night mode.
+
+## Support & credits
+
+Built by [pvlvstepan](https://github.com/pvlvstepan), a frontend engineer. Free,
+open-source, no ads, no tracking.
+
+If it saved you a headache, you can [buy me a coffee](https://buymeacoffee.com/pvlvstepan)
+— the app also shows a scannable QR of that page under **buy me a coffee** in its
+footer (the support links live in `SupportQr.java`, regenerated by `gen_qr.py`).
 
 ## License
 

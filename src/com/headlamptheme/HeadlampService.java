@@ -19,20 +19,19 @@ import android.provider.Settings;
  * Android's {@link UiModeManager} night mode, so DayNight-aware apps follow the
  * car headlights.
  *
+ * <p>Which setting to watch, its lights-on value, and whether to invert are all
+ * read from {@link Config} (set via the in-app calibration in {@link MainActivity}).
+ * When the configuration changes, {@link MainActivity} restarts the service with
+ * the {@link #EXTRA_RELOAD} extra and it re-reads prefs / re-registers its observer.
+ *
  * <p>Detection uses a {@link ContentObserver} on the setting URI plus a periodic
  * safety poll, because some OEM firmwares update the value without notifying
  * observers.
- *
- * <p><b>ROM compatibility:</b> {@link #KEY} is the {@code Settings.System} key that
- * carries the illumination (headlight) signal. On autochips/xyauto MTK head-unit
- * firmware this is {@code "Headlamp"} (1 = lights on/night, 0 = day), independent of
- * which launcher you run. Other head units may expose the signal under a different
- * key — see the README for how to find yours.
  */
 public class HeadlampService extends Service {
 
-    /** Settings.System key holding the illumination signal (1 = night, 0 = day). */
-    private static final String KEY = "Headlamp";
+    /** When set on the start intent, the service re-reads {@link Config}. */
+    static final String EXTRA_RELOAD = "reload";
 
     private static final String CHANNEL_ID = "headlamp";
     private static final int NOTIFICATION_ID = 1;
@@ -40,7 +39,13 @@ public class HeadlampService extends Service {
 
     private ContentObserver observer;
     private UiModeManager uiModeManager;
-    private int lastValue = -1;
+
+    // Cached config; refreshed by reload().
+    private String key;
+    private int onValue;
+    private boolean invert;
+
+    private int lastValue = Integer.MIN_VALUE;
 
     private final Handler handler = new Handler();
     private final Runnable poll = new Runnable() {
@@ -54,23 +59,55 @@ public class HeadlampService extends Service {
     public void onCreate() {
         super.onCreate();
         uiModeManager = (UiModeManager) getSystemService(Context.UI_MODE_SERVICE);
+        loadConfig();
         startForegroundNotification();
+        registerObserver();
+        handler.post(poll); // starts the safety loop and performs the initial apply()
+    }
 
+    private void loadConfig() {
+        key = Config.key(this);
+        onValue = Config.onValue(this);
+        invert = Config.invert(this);
+    }
+
+    private void registerObserver() {
         observer = new ContentObserver(handler) {
             @Override public void onChange(boolean selfChange) { apply(); }
         };
-        Uri uri = Settings.System.getUriFor(KEY);
+        Uri uri = Settings.System.getUriFor(key);
         getContentResolver().registerContentObserver(uri, false, observer);
+    }
 
-        handler.post(poll); // starts the safety loop and performs the initial apply()
+    private void unregisterObserver() {
+        if (observer != null) {
+            getContentResolver().unregisterContentObserver(observer);
+            observer = null;
+        }
+    }
+
+    /** Re-reads config; re-registers the observer if the watched key changed. */
+    private void reload() {
+        String oldKey = key;
+        loadConfig();
+        if (!key.equals(oldKey)) {
+            unregisterObserver();
+            registerObserver();
+            startForegroundNotification(); // refresh notification text
+        }
+        lastValue = Integer.MIN_VALUE;     // force a re-apply under the new config
+        apply();
     }
 
     /** Reads the signal and, if it changed, updates Android's night mode. */
     private void apply() {
-        int value = Settings.System.getInt(getContentResolver(), KEY, 0);
-        if (value == lastValue) return;
-        lastValue = value;
-        uiModeManager.setNightMode(value == 1
+        Integer v = Config.tryParse(Settings.System.getString(getContentResolver(), key));
+        int current = (v == null) ? Integer.MIN_VALUE : v;
+        if (current == lastValue) return;
+        lastValue = current;
+
+        boolean night = (v != null && v == onValue) ^ invert;
+        uiModeManager.setNightMode(night
                 ? UiModeManager.MODE_NIGHT_YES
                 : UiModeManager.MODE_NIGHT_NO);
     }
@@ -89,7 +126,7 @@ public class HeadlampService extends Service {
         }
         Notification notification = builder
                 .setContentTitle("Headlamp theme sync")
-                .setContentText("Following headlights")
+                .setContentText("Following \"" + key + "\"")
                 .setSmallIcon(android.R.drawable.ic_menu_day)
                 .build();
         startForeground(NOTIFICATION_ID, notification);
@@ -97,7 +134,11 @@ public class HeadlampService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        apply();
+        if (intent != null && intent.getBooleanExtra(EXTRA_RELOAD, false)) {
+            reload();
+        } else {
+            apply();
+        }
         return START_STICKY;
     }
 
@@ -109,9 +150,7 @@ public class HeadlampService extends Service {
     @Override
     public void onDestroy() {
         handler.removeCallbacks(poll);
-        if (observer != null) {
-            getContentResolver().unregisterContentObserver(observer);
-        }
+        unregisterObserver();
         super.onDestroy();
     }
 }
