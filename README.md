@@ -23,6 +23,19 @@ the box.
   so only apps built with AppCompat *DayNight* follow the switch. On Android 10+ the
   reach is much wider.
 
+### Known working devices
+
+Verified units and the signal each one uses. The app shows this as `Watching: <key>
+[<source>]` on its status screen after setup.
+
+| Head unit / SoC | Android | Signal (key) | Source | Setup |
+|---|---|---|---|---|
+| autochips / xyauto MTK (e.g. AC8227L) | 8.1 (often badged "10") | `Headlamp` | `Settings.System` | works out of the box |
+| UNISOC ums9620 (uis7870sc) | 14 | `persist.tw.theme.mode` | system property | run **Calibrate** once |
+
+> **Got it working on another unit?** Open an issue or PR with your SoC, Android version,
+> and the `Watching: … [source]` line from the app — I'll add it to the table.
+
 ## Install
 
 1. Sideload `HeadlampTheme.apk` (Play Protect / "unknown sources" prompt is expected).
