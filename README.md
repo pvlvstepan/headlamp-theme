@@ -41,12 +41,13 @@ this is required for a reliable background watcher on Android 8+ and can't be re
 
 ## How it works
 
-A foreground `Service` registers a `ContentObserver` on the configured illumination
-setting **and** polls it every 3 s (some firmwares change the value without notifying
-observers). When it changes, it calls `UiModeManager.setNightMode(YES/NO)`. A
-`BOOT_COMPLETED` receiver restarts it after reboot. The watched key, its lights‑on
-value, and the invert flag live in `SharedPreferences` (see `Config.java`) and are set
-by the in‑app UI — see `src/com/headlamptheme/`.
+A foreground `Service` watches the configured signal and, when it changes, calls
+`UiModeManager.setNightMode(YES/NO)`. For a settings key it registers a `ContentObserver`
+for instant updates plus a lazy safety poll; for a system property (no observer possible)
+it polls a little faster, reading the value in‑process via `SystemProperties.get` so the
+poll stays cheap. A `BOOT_COMPLETED` receiver restarts it after reboot. The watched key,
+its source, lights‑on value, and the invert flag live in `SharedPreferences` (see
+`Config.java`) and are set by the in‑app UI — see `src/com/headlamptheme/`.
 
 ## Adapting to your ROM
 
@@ -90,10 +91,22 @@ want to publish updates users can install without uninstalling first.
 ## Permissions
 
 - `RECEIVE_BOOT_COMPLETED` — restart the watcher after a reboot.
+- `READ_LOGS` — only for the optional **Capture headlight log** troubleshooting tool
+  (see below). A sideloaded app is only granted this on ROMs with loose permissions
+  or via an ADB grant; where it's blocked, the capture simply contains less.
 - A foreground service (hence the persistent notification).
 
-**No root, no `WRITE_SECURE_SETTINGS`, no internet.** It only reads one system setting and
-sets the UI night mode.
+**No root, no `INTERNET`.** It reads settings/properties and sets the UI night mode; the
+diagnostic export hands a text report to the system share sheet — it never sends anything
+itself.
+
+## Troubleshooting: capture a log
+
+If calibration finds nothing, your unit may signal the headlights via a **broadcast** that
+isn't stored in any pollable setting. Under **Troubleshooting → Capture headlight log**,
+tap Start, toggle the lights a few times, tap Stop — the app records the system log +
+`getprop` to a report you can export via the share sheet (and re-export later). Sending
+that to a developer reveals the broadcast/service that carries the signal.
 
 ## Support & credits
 

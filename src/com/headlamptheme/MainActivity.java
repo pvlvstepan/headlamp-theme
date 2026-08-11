@@ -11,7 +11,6 @@ import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.provider.Settings;
 import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
@@ -117,6 +116,20 @@ public class MainActivity extends Activity {
         }));
         col.addView(button("Test: force DAY", new View.OnClickListener() {
             @Override public void onClick(View v) { test(UiModeManager.MODE_NIGHT_NO); }
+        }));
+
+        // Troubleshooting: capture a log for the developer if calibration finds nothing.
+        col.addView(spacer(dp(16)));
+        col.addView(body("Troubleshooting — only if calibration finds nothing:"));
+        col.addView(button("Capture headlight log", new View.OnClickListener() {
+            @Override public void onClick(View v) { startLogCapture(); }
+        }));
+        col.addView(button("Export last capture", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                String last = Diag.load(MainActivity.this);
+                if (last == null) toast("No capture yet — tap \"Capture headlight log\" first.");
+                else shareText(last);
+            }
         }));
 
         // Footer:  © pvlvstepan  |  buy me a coffee
@@ -261,33 +274,35 @@ public class MainActivity extends Activity {
 
     private void handleCandidates(final List<Detector.Candidate> cands) {
         if (cands.isEmpty()) {
-            toast("No setting changed. Make sure the lights actually toggled, then try again.");
+            toast("Nothing changed across settings or system properties. Make sure the "
+                + "lights actually toggled and try again. If it keeps finding nothing, your "
+                + "unit probably broadcasts the signal — let the developer know.");
             return;
         }
         if (cands.size() == 1) {
             select(cands.get(0));
             return;
         }
-        final String[] items = new String[cands.size()];
-        for (int i = 0; i < cands.size(); i++) {
-            Detector.Candidate c = cands.get(i);
-            items[i] = c.key + "  (" + c.off + " → " + c.on + ")";
+        final List<Detector.Candidate> top = cands.size() > 8 ? cands.subList(0, 8) : cands;
+        final String[] items = new String[top.size()];
+        for (int i = 0; i < top.size(); i++) {
+            Detector.Candidate c = top.get(i);
+            items[i] = c.key + "  [" + c.source + "]  (" + c.off + " → " + c.on + ")";
         }
         new AlertDialog.Builder(this)
                 .setTitle("Pick the headlight setting")
                 .setItems(items, new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) { select(cands.get(w)); }
+                    @Override public void onClick(DialogInterface d, int w) { select(top.get(w)); }
                 })
                 .show();
     }
 
     private void select(Detector.Candidate c) {
-        Integer onVal = Config.tryParse(c.on);
-        Config.saveDetection(this, c.key, onVal == null ? Config.DEFAULT_ON : onVal);
+        Config.saveDetection(this, c.key, c.source, c.on);
         invertBox.setChecked(false);
         startService(true);
         refreshStatus();
-        toast("Now following \"" + c.key + "\"");
+        toast("Now following \"" + c.key + "\" [" + c.source + "]");
     }
 
     // ---- Self-check --------------------------------------------------------
@@ -307,13 +322,71 @@ public class MainActivity extends Activity {
         refreshStatus();
     }
 
+    // ---- Log capture (troubleshooting) -------------------------------------
+
+    private void startLogCapture() {
+        new AlertDialog.Builder(this)
+                .setTitle("Capture headlight log")
+                .setMessage("This records system activity so the developer can find your unit's "
+                        + "headlight signal.\n\nTap Start, then toggle your headlights OFF → ON → OFF "
+                        + "a few times, and tap Stop.")
+                .setPositiveButton("Start", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) {
+                        Diag.clearLog();
+                        showRecording();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void showRecording() {
+        new AlertDialog.Builder(this)
+                .setTitle("Recording…")
+                .setMessage("Toggle your headlights OFF → ON → OFF a few times now, then tap Stop.")
+                .setCancelable(false)
+                .setPositiveButton("Stop & export", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) { exportLog(); }
+                })
+                .show();
+    }
+
+    private void exportLog() {
+        toast("Building report…");
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final String report = Diag.buildReport(MainActivity.this);
+                Diag.save(MainActivity.this, report);
+                runOnUiThread(new Runnable() {
+                    @Override public void run() { shareText(report); }
+                });
+            }
+        }).start();
+    }
+
+    private void shareText(String text) {
+        if (text != null && text.length() > 200000) {
+            text = "[trimmed to last 200 KB]\n" + text.substring(text.length() - 200000);
+        }
+        try {
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_SUBJECT, "Headlamp Theme diagnostic");
+            send.putExtra(Intent.EXTRA_TEXT, text);
+            startActivity(Intent.createChooser(send, "Export diagnostic"));
+        } catch (Exception e) {
+            toast("No app available to share the log.");
+        }
+    }
+
     // ---- Status ------------------------------------------------------------
 
     private void refreshStatus() {
         String key = Config.key(this);
-        int onVal = Config.onValue(this);
+        String src = Config.source(this);
+        String onVal = Config.onValue(this);
         boolean inv = Config.invert(this);
-        Integer live = Config.tryParse(Settings.System.getString(getContentResolver(), key));
+        String live = Config.readValue(this, src, key);
 
         String nm;
         switch (uiMode.getNightMode()) {
@@ -323,7 +396,7 @@ public class MainActivity extends Activity {
         }
 
         status.setText(
-                "Watching key:  " + key + "\n"
+                "Watching:  " + key + "  [" + src + "]\n"
               + "Lights-on value:  " + onVal + (inv ? "  (inverted)" : "") + "\n"
               + "Live value now:  " + (live == null ? "(not present)" : live) + "\n"
               + "Android night mode:  " + nm);

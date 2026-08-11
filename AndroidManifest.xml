@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.headlamptheme"
-    android:versionCode="2"
-    android:versionName="1.1">
+    android:versionCode="3"
+    android:versionName="1.2">
 
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="27" />
 
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Diagnostic log capture. Granted only on permissive ROMs or via ADB;
+         where unavailable, logcat returns just this app's own lines. -->
+    <uses-permission android:name="android.permission.READ_LOGS" />
 
     <application
         android:label="Headlamp Theme"
