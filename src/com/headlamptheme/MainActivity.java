@@ -395,11 +395,16 @@ public class MainActivity extends Activity {
             default:                           nm = "AUTO";  break;
         }
 
+        long hb = Config.prefs(this).getLong(HeadlampService.HB_TIME, 0);
+        int starts = Config.prefs(this).getInt(HeadlampService.HB_STARTS, 0);
+        String age = hb == 0 ? "never" : ((System.currentTimeMillis() - hb) / 1000) + "s ago";
+
         status.setText(
                 "Watching:  " + key + "  [" + src + "]\n"
               + "Lights-on value:  " + onVal + (inv ? "  (inverted)" : "") + "\n"
               + "Live value now:  " + (live == null ? "(not present)" : live) + "\n"
-              + "Android night mode:  " + nm);
+              + "Android night mode:  " + nm + "\n"
+              + "Last background update:  " + age + "  ·  restarts: " + starts);
     }
 
     private void startService(boolean reload) {
