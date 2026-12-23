@@ -191,4 +191,4 @@ final class Config {
         return uiModeManager.getNightMode() == mode;
     }
 }
-}
+
