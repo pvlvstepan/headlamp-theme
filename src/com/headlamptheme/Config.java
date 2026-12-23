@@ -7,6 +7,7 @@ import android.provider.Settings;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.lang.reflect.Method;
+import android.app.UiModeManager;
 
 /**
  * Persisted configuration for the headlight watcher, stored in
@@ -167,4 +168,27 @@ final class Config {
             if (r != null) try { r.close(); } catch (Exception ignored) {}
         }
     }
+/**
+     * Applies Android's global night mode. Calls {@link UiModeManager#setNightMode}
+     * first (works directly on unlocked head-unit ROMs). On ROMs where night mode
+     * is locked ({@code MODIFY_DAY_NIGHT_MODE} required), falls back to writing
+     * {@code Settings.Secure.ui_night_mode} and toggling car mode briefly so
+     * {@code UiModeManagerService} picks up the new value (requires
+     * {@code WRITE_SECURE_SETTINGS} granted once via ADB).
+     */
+    static boolean setNightMode(Context context, UiModeManager uiModeManager, boolean night) {
+        int mode = night ? UiModeManager.MODE_NIGHT_YES : UiModeManager.MODE_NIGHT_NO;
+        uiModeManager.setNightMode(mode);
+        if (uiModeManager.getNightMode() != mode) {
+            try {
+                Settings.Secure.putInt(context.getContentResolver(), "ui_night_mode", mode);
+                uiModeManager.enableCarMode(0);
+                uiModeManager.disableCarMode(0);
+            } catch (SecurityException ignored) {
+                // WRITE_SECURE_SETTINGS not granted
+            }
+        }
+        return uiModeManager.getNightMode() == mode;
+    }
+}
 }

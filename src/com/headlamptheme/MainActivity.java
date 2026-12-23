@@ -309,7 +309,7 @@ public class MainActivity extends Activity {
 
     private void test(int mode) {
         try {
-            uiMode.setNightMode(mode);
+            Config.setNightMode(MainActivity.this, uiMode, mode == UiModeManager.MODE_NIGHT_YES);
         } catch (Exception ignored) {
             // some ROMs throw instead of silently no-op'ing
         }

@@ -10,6 +10,8 @@
     <!-- Diagnostic log capture. Granted only on permissive ROMs or via ADB;
          where unavailable, logcat returns just this app's own lines. -->
     <uses-permission android:name="android.permission.READ_LOGS" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+    <!-- WEITE_SECURE_SETTINGS needs to be allowed via adb on the headunit s-->
 
     <application
         android:label="Headlamp Theme"
